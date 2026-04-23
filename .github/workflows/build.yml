@@ -1,0 +1,58 @@
+name: Build OneNote to Markdown EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pywin32 pymupdf pillow pyinstaller
+
+      - name: Download and install Pandoc
+        run: |
+          curl -L -o pandoc.msi https://github.com/jgm/pandoc/releases/download/3.5/pandoc-3.5-windows-x86_64.msi
+          msiexec /i pandoc.msi /quiet
+
+      - name: Build EXE with PyInstaller
+        run: |
+          $env:PATH = "C:\Program Files\Pandoc;$env:PATH"
+          pyinstaller --onefile --noconsole --name OneNoteToMarkdown convert.py
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneNoteToMarkdown-EXE
+          path: dist/OneNoteToMarkdown.exe
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: OneNoteToMarkdown-EXE
+          path: ./release
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: release/OneNoteToMarkdown.exe
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
